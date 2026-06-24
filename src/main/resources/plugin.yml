@@ -1,0 +1,14 @@
+name: NoCommandBlock
+main: com.example.nocommandblock.NoCommandBlockPlugin
+version: "1.0.0"
+api: ["1.0.0"]
+load: POSTWORLD
+author: lthua
+description: Force disables command block gamerule across all worlds.
+
+commands:
+  nocommandblock:
+    description: NoCommandBlock plugin management
+    usage: "/ncb reload"
+    aliases: [ncb]
+    permission: nocommandblock.command
