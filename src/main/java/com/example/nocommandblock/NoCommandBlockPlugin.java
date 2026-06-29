@@ -16,6 +16,7 @@ public class NoCommandBlockPlugin extends PluginBase implements Listener {
 
     private static final int ENFORCE_INTERVAL_TICKS = 200;
     private int taskId = -1;
+    private boolean showCoordinatesEnabled = false;
 
     @Override
     public void onEnable() {
@@ -46,30 +47,42 @@ public class NoCommandBlockPlugin extends PluginBase implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onLevelLoad(LevelLoadEvent event) {
-        setGameruleDisabled(event.getLevel(), true);
+        Level level = event.getLevel();
+        setGameruleDisabled(level, true);
+        enforceShowCoordinates(level, true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onPlayerCommand(PlayerCommandPreprocessEvent event) {
-        if (isGameruleCommandBlocks(event.getMessage())) {
+        String msg = event.getMessage();
+        if (isGameruleCommandBlocks(msg)) {
             event.setCancelled(true);
             event.getPlayer().sendMessage("§cCommand blocks are permanently disabled on this server.");
+        } else if (showCoordinatesEnabled && isGameruleShowCoordinates(msg)) {
+            event.setCancelled(true);
+            event.getPlayer().sendMessage("§cShow coordinates gamerule is locked on this server.");
         }
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onServerCommand(ServerCommandEvent event) {
-        if (isGameruleCommandBlocks(event.getCommand())) {
+        String msg = event.getCommand();
+        if (isGameruleCommandBlocks(msg)) {
             event.setCancelled(true);
             event.getSender().sendMessage("§cCommand blocks are permanently disabled on this server.");
+        } else if (showCoordinatesEnabled && isGameruleShowCoordinates(msg)) {
+            event.setCancelled(true);
+            event.getSender().sendMessage("§cShow coordinates gamerule is locked on this server.");
         }
     }
 
     private void applyConfig() {
         boolean periodicScan = this.getConfig().getBoolean("periodic-scan", true);
+        showCoordinatesEnabled = this.getConfig().getBoolean("auto-show-coordinates", false);
 
         for (Level level : this.getServer().getLevels().values()) {
             setGameruleDisabled(level, true);
+            enforceShowCoordinates(level, true);
         }
 
         stopPeriodicTask();
@@ -79,12 +92,17 @@ public class NoCommandBlockPlugin extends PluginBase implements Listener {
                 public void run() {
                     for (Level level : getServer().getLevels().values()) {
                         setGameruleDisabled(level, false);
+                        enforceShowCoordinates(level, false);
                     }
                 }
             }, ENFORCE_INTERVAL_TICKS, ENFORCE_INTERVAL_TICKS).getTaskId();
             this.getLogger().info("Periodic scan enabled (every " + (ENFORCE_INTERVAL_TICKS / 20) + "s)");
         } else {
             this.getLogger().info("Periodic scan disabled (config: periodic-scan: false)");
+        }
+
+        if (showCoordinatesEnabled) {
+            this.getLogger().info("Auto show-coordinates enabled.");
         }
     }
 
@@ -104,6 +122,16 @@ public class NoCommandBlockPlugin extends PluginBase implements Listener {
         }
     }
 
+    private void enforceShowCoordinates(Level level, boolean notify) {
+        if (!showCoordinatesEnabled) return;
+        if (!level.getGameRules().getBoolean(GameRule.SHOW_COORDINATES)) {
+            level.getGameRules().setGameRule(GameRule.SHOW_COORDINATES, true);
+            if (notify) {
+                this.getLogger().info("Enabled show-coordinates in world: " + level.getName());
+            }
+        }
+    }
+
     private boolean isGameruleCommandBlocks(String message) {
         if (message == null) return false;
         String lower = message.toLowerCase().trim();
@@ -113,5 +141,18 @@ public class NoCommandBlockPlugin extends PluginBase implements Listener {
         String[] parts = lower.split("\\s+");
         if (parts.length < 3) return false;
         return parts[0].equals("/gamerule") && parts[1].equals("commandblocksenabled");
+    }
+
+    private boolean isGameruleShowCoordinates(String message) {
+        if (message == null) return false;
+        String lower = message.toLowerCase().trim();
+        if (!lower.startsWith("/")) {
+            lower = "/" + lower;
+        }
+        String[] parts = lower.split("\\s+");
+        if (parts.length < 3) return false;
+        if (!parts[0].equals("/gamerule")) return false;
+        String rule = parts[1].replaceAll("[^a-z]", "");
+        return rule.equals("showcoordinates");
     }
 }
